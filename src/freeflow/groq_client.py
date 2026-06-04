@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import List
 
 import httpx
@@ -80,7 +81,9 @@ Developer syntax:
 - Keep OAuth, API, CLI, JSON, and similar acronyms capitalized.
 
 Output hygiene:
-- Never prepend boilerplate such as "Here is the clean transcript".
+- Begin your response with the very first word of the cleaned text. Nothing before it.
+- Forbidden openers (any variation of these is not allowed): "Here is the transcript", "Here is the cleaned transcript", "Here's the result", "Cleaned transcript:", "Transcript:", "Output:", "Result:", or any other label or framing sentence.
+- Do not add any commentary, explanation, or meta-sentence before or after the cleaned text.
 - If the transcript is empty or only filler, return exactly: EMPTY\
 """
 
@@ -433,10 +436,24 @@ def _build_system_prompt(
     return prompt
 
 
+# Matches common LLM preamble lines that the model generates despite instructions,
+# e.g. "Here is the transcript:", "Here's the cleaned text:\n", "Transcript: ", etc.
+_PREAMBLE_RE = re.compile(
+    r'^(?:'
+    r"here(?:'s|\s+is|\s+are)\s+(?:the\s+)?(?:clean(?:ed)?\s+|corrected?\s+|improved?\s+)?(?:transcript|text|result|output)\s*:?\s*\n?"
+    r'|(?:clean(?:ed)?\s+)?transcript\s*:\s*\n?'
+    r'|(?:output|result)\s*:\s*\n?'
+    r')',
+    re.IGNORECASE,
+)
+
+
 def _sanitize_cleanup(value: str) -> str:
     result = value.strip()
     if result.startswith('"') and result.endswith('"') and len(result) > 1:
         result = result[1:-1].strip()
+    # Strip any preamble the model added despite instructions
+    result = _PREAMBLE_RE.sub("", result).strip()
     return result
 
 

@@ -45,9 +45,9 @@ class Settings:
     preserve_clipboard: bool = True
     press_enter_voice_command: bool = True
     shortcut_start_delay_ms: int = 0
-    transcription_timeout: float = 20.0
-    post_processing_timeout: float = 20.0
-    context_timeout: float = 20.0
+    transcription_timeout: float = 180.0
+    post_processing_timeout: float = 180.0
+    context_timeout: float = 180.0
     dictation_audio_interruption: bool = False
     alert_sounds_enabled: bool = True
     sound_volume: float = 1.0

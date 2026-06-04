@@ -2,6 +2,27 @@
 
 All notable changes to FreeFlow for Windows will be documented here.
 
+## [Unreleased]
+
+### Aurora UI redesign
+- Recording overlay pill now shows animated **aurora waveform bars** (lavender → periwinkle gradient, four bars pulsing at staggered phases) instead of a plain red dot
+- Processing arc changed from grey to periwinkle; pill background gets a subtle aurora gradient (lavender → periwinkle → sky) with matching border
+- Bars+label and arc+label groups are centered as a unit within the pill so text sits balanced at all DPI scales
+- Settings sidebar selected row uses an aurora gradient fill with a periwinkle left-edge accent
+- Checked checkboxes use a solid aurora periwinkle (`#7487C8`) with a bundled white checkmark PNG
+- Primary button (Save) uses the aurora gradient (`#8B6EB8 → #7487C8 → #5E8DB5`)
+- Group box titles, input focus rings, and aurora selection all use the periwinkle/lavender brand palette
+- `checkmark.png` white checkmark asset added to the bundle
+
+### Settings UX improvements
+- All combo boxes and spinboxes now have a `_WheelGuard` event filter — scroll wheel **never** changes a value accidentally; you must open the dropdown and click
+- Settings window opens at 880 × 600 (minimum 820 px wide) so content is never clipped on first open
+- Default timeouts raised from 20 s to **180 s (3 min)** for transcription, post-processing, and context
+
+### Transcript preamble fix
+- Strengthened system prompt: model is now explicitly forbidden from any opener such as "Here is the transcript:", "Cleaned transcript:", "Output:", etc.
+- Added `_PREAMBLE_RE` code-level stripper in `_sanitize_cleanup` as a hard safety net — any preamble the model generates is stripped before the text reaches your cursor
+
 ## [0.1.0-beta] — 2026-06-02
 
 Initial public beta release — a complete Windows port of [zachlatta/freeflow](https://github.com/zachlatta/freeflow).
