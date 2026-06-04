@@ -19,9 +19,21 @@
 
 ---
 
-Hold a key, speak, release. Your words appear — cleaned up and context-aware — wherever your cursor is.
+## A note from the builder
 
-FreeFlow for Windows is a free, open-source dictation tool that brings the original macOS FreeFlow experience to Windows. It uses [Groq's](https://groq.com) Whisper for transcription and LLaMA for intelligent cleanup, so it is fast and free for personal use.
+I came across [FreeFlow](https://github.com/zachlatta/freeflow) while looking for a way to get fast, AI-powered push-to-talk dictation without a subscription. Zach Latta's app is exactly that — hold a key, speak, release, and your words appear wherever your cursor is, cleaned up and context-aware. It runs on Groq's free API, so there's no ongoing cost.
+
+The problem: it was Mac-only.
+
+A lot of great tools get built for Mac and never make it to Windows. I didn't want to wait around for a port, so I decided to build one myself — with Claude's help. This project is an honest, direct replica of the original FreeFlow, rebuilt for Windows using Python and PyQt6. The pipeline, the system prompts, and the core idea are all Zach's work. I just made it run on Windows.
+
+I've tested it thoroughly, but this is still a work in progress. Some features may not be fully polished yet, and I'm continuing to improve it. If you try it out and something doesn't work the way you'd expect — or if you have ideas for what to improve — I'd genuinely love to hear from you. Open an issue or leave a comment.
+
+**I'm committed to keeping this updated and making every feature work as intended.**
+
+---
+
+Hold a key, speak, release. Your words appear — cleaned up and context-aware — wherever your cursor is.
 
 ---
 
@@ -64,8 +76,31 @@ Hold **Right Ctrl** and speak. Release to paste.
 | **Any OpenAI-compatible API** | Use Groq (default), OpenRouter, a local Ollama server, or any compatible provider |
 | **Launch at login** | Optionally start with Windows |
 | **System tray** | Minimal footprint — lives quietly in your taskbar tray |
-| **Animated overlay** | Floating pill shows recording / processing state near the top of your screen |
+| **Animated overlay** | Aurora-styled floating pill shows recording / processing state near the top of your screen |
 | **No subscription** | Groq's free tier is more than enough for typical personal use |
+
+---
+
+## What's working and what isn't
+
+This is a beta port. The core pipeline — record, transcribe, clean up, paste — works reliably. Features I've tested thoroughly and that work well:
+
+- Hold-to-talk and toggle-to-talk with single keys and combos
+- Groq Whisper transcription and LLaMA cleanup
+- Screenshot context (window-aware correction)
+- Edit Mode (voice-transform selected text)
+- Settings persistence and launch at login
+- The animated overlay and tray icon states
+
+Known rough edges:
+
+- Realtime streaming dictation is not yet implemented
+- Edit Mode manual modifier key is not wired to the UI (automatic detection only)
+- Multi-monitor overlay positioning is not adaptive (always anchors to the primary screen)
+- `transcription_language` exists in storage but is not exposed in the Settings UI
+- No auto-update — you'll need to download new releases manually
+
+If you hit something that's broken or behaves unexpectedly, please [open an issue](https://github.com/stha-hardik/freeflow-windows/issues).
 
 ---
 
@@ -108,7 +143,7 @@ Key names are case-insensitive. Spaces around `+` are optional.
 | Hold-to-talk | `right ctrl` | Hold this key to record |
 | Toggle-to-talk | *(empty)* | Tap to start / stop |
 | Paste Again | *(empty)* | Re-paste the last transcript |
-| Start Delay | `0 ms` | Delay between key press and recording start (useful if you lift your finger from other keys first) |
+| Start Delay | `0 ms` | Delay between key press and recording start |
 | Output Language | Same as spoken | Translate output to this language |
 | Edit Mode | Off | Transform selected text with a spoken instruction |
 | Preserve clipboard | On | Restore your clipboard content after pasting |
@@ -117,7 +152,7 @@ Key names are case-insensitive. Spaces around `+` are optional.
 | Transcription Model | `whisper-large-v3` | Whisper model for transcription |
 | Post-Processing Model | `meta-llama/llama-4-scout-17b-16e-instruct` | LLM for cleanup and edit mode |
 | Context Model | same | LLM for screenshot context inference |
-| Timeouts | `20 s` | Per-request timeout (raise this for slow/local models) |
+| Timeouts | `180 s` | Per-request timeout (raise this for slow/local models) |
 | Context enabled | On | Read active window + screenshot for context-aware cleanup |
 | Custom vocabulary | *(empty)* | Comma/newline-separated words to preserve |
 | System prompt | *(default)* | Replace the cleanup prompt entirely |
@@ -254,7 +289,9 @@ Disable **Context enabled** in Settings to stop screenshot/metadata collection e
 
 ## Credits
 
-FreeFlow for Windows is a port of [zachlatta/freeflow](https://github.com/zachlatta/freeflow) — an open-source macOS dictation app by Zach Latta. The original Swift code, system prompts, and pipeline design are all his work. This repository adapts that design for Windows using Python, PyQt6, and the keyboard/pywin32/sounddevice ecosystem.
+FreeFlow for Windows is a direct port of [zachlatta/freeflow](https://github.com/zachlatta/freeflow) — an open-source macOS push-to-talk dictation app by [Zach Latta](https://github.com/zachlatta). The original idea, Swift implementation, system prompts, and pipeline design are all his work. This project would not exist without it.
+
+The Windows port was built by [Hardik Shrestha](https://github.com/stha-hardik) using Python, PyQt6, and the keyboard/pywin32/sounddevice ecosystem.
 
 ---
 
