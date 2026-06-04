@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QEvent, QObject
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -33,37 +34,54 @@ if TYPE_CHECKING:
     from freeflow.settings import Settings
 
 _ACCENT = "#007AFF"
-_QSS = """
-QDialog { background: #1e1e1e; color: #f0f0f0; font-family: 'Segoe UI'; font-size: 13px; }
-QListWidget { background: #252525; border: none; color: #e0e0e0; font-size: 13px; outline: 0; }
-QListWidget::item { padding: 8px 12px; border-radius: 6px; }
-QListWidget::item:selected { background: rgba(0,122,255,0.22); color: #ffffff; }
-QListWidget::item:hover:!selected { background: rgba(255,255,255,0.07); }
-QStackedWidget { background: #1e1e1e; }
-QScrollArea { border: none; background: #1e1e1e; }
-QScrollArea > QWidget > QWidget { background: #1e1e1e; }
-QLineEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {
+_ASSETS_DIR = Path(__file__).parent / "assets"
+
+# Aurora brand palette (lavender → periwinkle → sky)
+_AURORA_BTN      = "qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #8B6EB8,stop:0.55 #7487C8,stop:1 #5E8DB5)"
+_AURORA_BTN_HOVER= "qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #7a5faa,stop:0.55 #6578b8,stop:1 #4d7ea6)"
+_AURORA_SEL      = "qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(194,164,224,0.26),stop:1 rgba(168,178,239,0.22))"
+# Solid periwinkle for checkbox — qlineargradient is unsupported on ::indicator in Qt's renderer
+_AURORA_CHK_BG   = "#7487C8"
+_CHECK_IMG       = str(_ASSETS_DIR / "checkmark.png").replace("\\", "/")
+
+_QSS = f"""
+QDialog {{ background: #1e1e1e; color: #f0f0f0; font-family: 'Segoe UI'; font-size: 13px; }}
+QListWidget {{ background: #252525; border: none; color: #e0e0e0; font-size: 13px; outline: 0; }}
+QListWidget::item {{ padding: 8px 12px; border-radius: 6px; }}
+QListWidget::item:selected {{
+    background: {_AURORA_SEL};
+    color: #ffffff;
+    border-left: 2px solid rgba(168,178,239,0.70);
+}}
+QListWidget::item:hover:!selected {{ background: rgba(255,255,255,0.07); }}
+QStackedWidget {{ background: #1e1e1e; }}
+QScrollArea {{ border: none; background: #1e1e1e; }}
+QScrollArea > QWidget > QWidget {{ background: #1e1e1e; }}
+QLineEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
     background: #2d2d2d; border: 1px solid #3a3a3a; border-radius: 6px;
-    color: #f0f0f0; padding: 4px 8px; font-size: 13px; selection-background-color: #007AFF; }
-QLineEdit:focus, QTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: #007AFF; }
-QCheckBox { color: #e0e0e0; spacing: 8px; }
-QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #555; border-radius: 4px; background: #2d2d2d; }
-QCheckBox::indicator:checked { background: #007AFF; border-color: #007AFF; }
-QPushButton { background: #333; border: 1px solid #444; border-radius: 6px;
-    color: #e0e0e0; padding: 5px 14px; font-size: 13px; }
-QPushButton:hover { background: #3a3a3a; }
-QPushButton:pressed { background: #007AFF; color: white; border-color: #007AFF; }
-QPushButton#primary { background: #007AFF; color: white; border-color: #007AFF; }
-QPushButton#primary:hover { background: #0066dd; }
-QLabel { color: #e0e0e0; }
-QLabel#caption { color: #888; font-size: 11px; }
-QGroupBox { color: #aaa; font-weight: bold; border: 1px solid #333;
-    border-radius: 8px; margin-top: 8px; padding-top: 8px; }
-QGroupBox::title { subcontrol-origin: margin; left: 10px; }
-QSlider::groove:horizontal { background: #333; height: 4px; border-radius: 2px; }
-QSlider::handle:horizontal { background: #007AFF; width: 14px; height: 14px;
-    border-radius: 7px; margin: -5px 0; }
-QDialogButtonBox QPushButton { min-width: 80px; }
+    color: #f0f0f0; padding: 4px 8px; font-size: 13px; selection-background-color: #007AFF; }}
+QLineEdit:focus, QTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
+    border-color: rgba(168,178,239,0.75);
+    background: #2d2d2d;
+}}
+QCheckBox {{ color: #e0e0e0; spacing: 8px; }}
+QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid #555; border-radius: 4px; background: #2d2d2d; }}
+QCheckBox::indicator:checked {{ background: {_AURORA_CHK_BG}; border-color: transparent; image: url("{_CHECK_IMG}"); }}
+QPushButton {{ background: #333; border: 1px solid #444; border-radius: 6px;
+    color: #e0e0e0; padding: 5px 14px; font-size: 13px; }}
+QPushButton:hover {{ background: #3a3a3a; }}
+QPushButton:pressed {{ background: #007AFF; color: white; border-color: #007AFF; }}
+QPushButton#primary {{ background: {_AURORA_BTN}; color: white; border-color: transparent; }}
+QPushButton#primary:hover {{ background: {_AURORA_BTN_HOVER}; border-color: transparent; }}
+QLabel {{ color: #e0e0e0; }}
+QLabel#caption {{ color: #888; font-size: 11px; }}
+QGroupBox {{ color: rgba(180,170,210,0.90); font-weight: bold; border: 1px solid #333;
+    border-radius: 8px; margin-top: 8px; padding-top: 8px; }}
+QGroupBox::title {{ subcontrol-origin: margin; left: 10px; }}
+QSlider::groove:horizontal {{ background: #333; height: 4px; border-radius: 2px; }}
+QSlider::handle:horizontal {{ background: #007AFF; width: 14px; height: 14px;
+    border-radius: 7px; margin: -5px 0; }}
+QDialogButtonBox QPushButton {{ min-width: 80px; }}
 """
 
 _OUTPUT_LANGUAGES = [
@@ -80,6 +98,20 @@ _OUTPUT_LANGUAGES = [
 ]
 
 
+class _WheelGuard(QObject):
+    """Event filter: ignore wheel events on a widget unless it already has keyboard focus.
+
+    Prevents accidental value changes when the user scrolls the settings page
+    and the pointer happens to pass over a combo box or spinbox.
+    """
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.Wheel:
+            event.ignore()
+            return True
+        return super().eventFilter(obj, event)
+
+
 class SettingsWindow(QDialog):
     """Settings dialog with sidebar navigation (General / Models / Prompts / Macros)."""
 
@@ -87,8 +119,10 @@ class SettingsWindow(QDialog):
         super().__init__(None, Qt.WindowType.Window)
         self._app = app
         self.setWindowTitle("FreeFlow Settings")
-        self.setMinimumSize(720, 540)
+        self.setMinimumSize(820, 540)
+        self.resize(880, 600)
         self.setStyleSheet(_QSS)
+        self._wheel_guard = _WheelGuard(self)
 
         self._init_ui()
         self._load_from_settings()
@@ -173,6 +207,7 @@ class SettingsWindow(QDialog):
         self._start_delay_spin = QSpinBox()
         self._start_delay_spin.setRange(0, 500)
         self._start_delay_spin.setSuffix(" ms")
+        self._start_delay_spin.installEventFilter(self._wheel_guard)
         delay_lay.addWidget(self._start_delay_spin)
         delay_lay.addStretch()
         sc_lay.addRow("Start Delay", delay_lay)
@@ -182,6 +217,7 @@ class SettingsWindow(QDialog):
         lang_grp = QGroupBox("Output Language")
         lang_lay = QFormLayout(lang_grp)
         self._output_lang_combo = QComboBox()
+        self._output_lang_combo.installEventFilter(self._wheel_guard)
         for label, code in _OUTPUT_LANGUAGES:
             self._output_lang_combo.addItem(label, code)
         lang_lay.addRow("Language", self._output_lang_combo)
@@ -203,6 +239,7 @@ class SettingsWindow(QDialog):
         style_lay = QHBoxLayout()
         style_lay.addWidget(QLabel("Style:"))
         self._edit_style_combo = QComboBox()
+        self._edit_style_combo.installEventFilter(self._wheel_guard)
         self._edit_style_combo.addItem("Automatic", "automatic")
         self._edit_style_combo.addItem("Manual", "manual")
         style_lay.addWidget(self._edit_style_combo)
@@ -223,6 +260,7 @@ class SettingsWindow(QDialog):
         mic_grp = QGroupBox("Microphone")
         mic_lay = QFormLayout(mic_grp)
         self._mic_combo = QComboBox()
+        self._mic_combo.installEventFilter(self._wheel_guard)
         self._mic_combo.addItem("System Default", "default")
         from freeflow.audio_service import AudioService
         for dev in AudioService.available_devices():
@@ -300,14 +338,17 @@ class SettingsWindow(QDialog):
         self._transcription_timeout_spin = QDoubleSpinBox()
         self._transcription_timeout_spin.setRange(0.1, 9999.0)
         self._transcription_timeout_spin.setSuffix(" s")
+        self._transcription_timeout_spin.installEventFilter(self._wheel_guard)
         timeout_form.addRow("Transcription", self._transcription_timeout_spin)
         self._pp_timeout_spin = QDoubleSpinBox()
         self._pp_timeout_spin.setRange(0.1, 9999.0)
         self._pp_timeout_spin.setSuffix(" s")
+        self._pp_timeout_spin.installEventFilter(self._wheel_guard)
         timeout_form.addRow("Post-Processing", self._pp_timeout_spin)
         self._context_timeout_spin = QDoubleSpinBox()
         self._context_timeout_spin.setRange(0.1, 9999.0)
         self._context_timeout_spin.setSuffix(" s")
+        self._context_timeout_spin.installEventFilter(self._wheel_guard)
         timeout_form.addRow("Context", self._context_timeout_spin)
         layout.addWidget(timeout_grp)
 
