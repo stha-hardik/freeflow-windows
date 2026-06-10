@@ -33,6 +33,18 @@ I've tested it thoroughly, but this is still a work in progress. Some features m
 
 ---
 
+## What's new in this update
+
+**🤖 AI Mode** — FreeFlow can now *generate* content, not just clean it up. Start your dictation with "Write me a mail to…" or "Summarize…" and it produces a formatted email, summary, or list from what you dictated. See [AI Mode](#ai-mode) below for how to use it.
+
+**📋 Paste bug fixed** — Some users (me included) occasionally got their *old clipboard content* pasted instead of the dictation. That race condition is fixed: the clipboard is verified before pasting and the old content is restored only after the target app has had time to read it.
+
+**🕘 Transcript history** — Your last 10 transcripts are now saved. **Left-click the tray icon** to instantly re-paste the last one, or right-click → **Recent Transcripts** to pick any of the last 10. History survives restarts, so a dictation is never lost again.
+
+Found a bug or something behaving oddly? Please [open an issue](https://github.com/stha-hardik/freeflow-windows/issues) — a short description of what you said and what got pasted is enough for me to track it down.
+
+---
+
 Hold a key, speak, release. Your words appear — cleaned up and context-aware — wherever your cursor is.
 
 ---
@@ -68,6 +80,8 @@ Hold **Right Ctrl** and speak. Release to paste.
 | **Screenshot context** | Vision LLM reads your screen to understand what you're typing into |
 | **Context-aware cleanup** | Names, terms, and phrases are corrected based on the active window |
 | **Edit Mode** | Select text, hold hotkey, speak an instruction — transforms the selection |
+| **AI Mode** | Say "write me a mail…" or "summarize…" — FreeFlow generates formatted content from your dictation |
+| **Transcript history** | Last 10 transcripts saved; left-click the tray icon to re-paste, or pick from the Recent Transcripts menu |
 | **"Press enter" command** | End your dictation with "press enter" to submit the field |
 | **Voice macros** | Map spoken phrases to text snippets |
 | **Custom vocabulary** | Words and names that should never be mis-spelled |
@@ -89,6 +103,8 @@ This is a beta port. The core pipeline — record, transcribe, clean up, paste �
 - Groq Whisper transcription and LLaMA cleanup
 - Screenshot context (window-aware correction)
 - Edit Mode (voice-transform selected text)
+- AI Mode (keyword-triggered content generation — emails, summaries, lists)
+- Transcript history with one-click re-paste from the tray
 - Settings persistence and launch at login
 - The animated overlay and tray icon states
 
@@ -143,6 +159,7 @@ Key names are case-insensitive. Spaces around `+` are optional.
 | Hold-to-talk | `right ctrl` | Hold this key to record |
 | Toggle-to-talk | *(empty)* | Tap to start / stop |
 | Paste Again | *(empty)* | Re-paste the last transcript |
+| AI Mode | *(empty)* | Hold this key to dictate in AI generation mode |
 | Start Delay | `0 ms` | Delay between key press and recording start |
 | Output Language | Same as spoken | Translate output to this language |
 | Edit Mode | Off | Transform selected text with a spoken instruction |
@@ -183,6 +200,46 @@ Enable Edit Mode in Settings. When active, FreeFlow detects whether you have tex
 - **Text selected** → your spoken words become an editing instruction applied to the selection (e.g. "make this more formal", "turn this into a bullet list", "translate to French")
 
 Set Mode to **Manual** if you want to control edit mode with a modifier key rather than auto-detecting selection.
+
+---
+
+## AI Mode
+
+Normally FreeFlow treats your speech as text to be cleaned and pasted — if you say *"write a message to John saying I'm late"*, it pastes exactly those words. AI Mode flips that: FreeFlow **executes** the instruction and generates the content.
+
+**Two ways to trigger it:**
+
+**1. Keyword phrases (automatic, always on)** — start your dictation with one of these and the rest of what you say becomes the source material:
+
+```
+write (me) a/an …        draft (me) a/an …       compose (me) a/an …
+create a/an …            make a/an …             summarize …
+translate this to …      turn this into a …
+```
+
+Example: hold your normal hotkey and say —
+
+> *"Write me a mail to Zack. I tried the app on Windows and it works great, the dictation is fast, and I wanted to say thanks for open-sourcing it."*
+
+You get a properly formatted email with a greeting and body — built only from what you actually said. The model never invents facts, names, or details you didn't speak.
+
+**2. Dedicated AI hotkey (explicit)** — set a key in **Settings → General → Dictation Shortcuts → AI Mode** (e.g. `right alt`). Hold *that* key instead of your normal one and everything you say is treated as instruction + content, no trigger phrase needed. The overlay shows **"AI Mode…"** with mint-colored bars so you know which mode you're in.
+
+Things that work well: emails, messages, replies, bullet-point summaries, to-do lists, standup updates. If you only speak an instruction with no content ("write a poem" and nothing else), FreeFlow does nothing rather than inventing content.
+
+Normal dictation is unaffected — phrases like *"I was writing a letter yesterday"* or *"make sure to review this"* do **not** trigger AI Mode.
+
+---
+
+## Transcript history
+
+FreeFlow keeps your **last 10 transcripts** so a dictation is never lost:
+
+- **Left-click the tray icon** → instantly pastes the most recent transcript wherever your cursor is
+- **Right-click the tray icon → Recent Transcripts** → pick any of the last 10 to paste
+- History survives app restarts — it's stored in `settings.json`
+
+> **Privacy note:** transcripts are saved in plain text at `%APPDATA%\freeflow\settings.json` on your own machine. Nothing extra is sent anywhere. If you dictate something sensitive and want it gone, delete the `transcript_history` entries from that file.
 
 ---
 

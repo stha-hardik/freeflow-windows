@@ -4,6 +4,24 @@ All notable changes to FreeFlow for Windows will be documented here.
 
 ## [Unreleased]
 
+### New: AI Mode — dictate an instruction, get generated content
+- Say **"Write me a mail to … saying …"** (or *draft*, *compose*, *create a*, *summarize*, *translate this to*, *turn this into a list*) at the start of your dictation and FreeFlow switches from transcript cleanup to **content generation** — it formats and structures what you said instead of just cleaning it
+- The model only works from what you actually spoke — it never invents facts, names, or details
+- Optional dedicated **AI Mode hotkey** (Settings → General → Dictation Shortcuts → AI Mode): hold it instead of the normal hotkey and *everything* you say is treated as an instruction + content, no trigger phrase needed
+- The overlay shows **"AI Mode…"** with mint/sky waveform bars (instead of lavender) so you always know which mode you're in
+- Normal dictation is completely unchanged — no trigger phrase, no AI key → plain cleanup as before
+
+### Fixed: paste sometimes inserted your OLD clipboard content instead of the transcript
+- Root cause: FreeFlow restored your previous clipboard only 50 ms after pressing Ctrl+V — slow apps read the clipboard after that window and pasted the old content
+- The restore now waits 400 ms, the clipboard write retries up to 8× when another app (clipboard history, cloud sync) holds the clipboard lock, and the transcript is verified to be on the clipboard before Ctrl+V is sent
+- FreeFlow also waits for hotkey modifier keys (Shift/Ctrl) to be physically released so the paste can't turn into Ctrl+Shift+V
+- A failed paste now shows a tray notification instead of silently losing your dictation
+
+### New: transcript history + one-click Paste Again
+- **Left-click the tray icon** to instantly paste your last transcript — no more right-click → menu → Paste Again
+- New **Recent Transcripts** submenu in the tray menu keeps your last 10 transcripts; click any entry to paste it
+- History survives app restarts (stored in settings.json), so your last dictation is recoverable even after a reboot
+
 ### Aurora UI redesign
 - Recording overlay pill now shows animated **aurora waveform bars** (lavender → periwinkle gradient, four bars pulsing at staggered phases) instead of a plain red dot
 - Processing arc changed from grey to periwinkle; pill background gets a subtle aurora gradient (lavender → periwinkle → sky) with matching border
