@@ -35,6 +35,7 @@ class Settings:
     hold_shortcut: str = "right ctrl"
     toggle_shortcut: str = ""
     copy_again_shortcut: str = ""
+    ai_shortcut: str = ""
 
     # Language
     transcription_language: str = ""
@@ -73,6 +74,10 @@ class Settings:
 
     # Voice macros: list of {"command": str, "payload": str}
     voice_macros: list[dict] = field(default_factory=list)
+
+    # Transcript history: most recent first, capped at transcript_history_limit
+    transcript_history: list[str] = field(default_factory=list)
+    transcript_history_limit: int = 10
 
     @classmethod
     def load(cls) -> "Settings":

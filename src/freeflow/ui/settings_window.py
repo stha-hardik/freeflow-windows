@@ -203,6 +203,9 @@ class SettingsWindow(QDialog):
         self._copy_again_shortcut_edit = QLineEdit()
         self._copy_again_shortcut_edit.setPlaceholderText("empty = disabled")
         sc_lay.addRow("Paste Again", self._copy_again_shortcut_edit)
+        self._ai_shortcut_edit = QLineEdit()
+        self._ai_shortcut_edit.setPlaceholderText("e.g. right alt  or  right ctrl + alt  (empty = disabled)")
+        sc_lay.addRow("AI Mode", self._ai_shortcut_edit)
         delay_lay = QHBoxLayout()
         self._start_delay_spin = QSpinBox()
         self._start_delay_spin.setRange(0, 500)
@@ -425,6 +428,7 @@ class SettingsWindow(QDialog):
         self._hold_shortcut_edit.setText(s.hold_shortcut)
         self._toggle_shortcut_edit.setText(s.toggle_shortcut)
         self._copy_again_shortcut_edit.setText(s.copy_again_shortcut)
+        self._ai_shortcut_edit.setText(s.ai_shortcut)
         self._start_delay_spin.setValue(s.shortcut_start_delay_ms)
 
         idx = self._output_lang_combo.findData(s.output_language)
@@ -469,6 +473,7 @@ class SettingsWindow(QDialog):
             ("Hold-to-talk", self._hold_shortcut_edit),
             ("Toggle-to-talk", self._toggle_shortcut_edit),
             ("Paste Again", self._copy_again_shortcut_edit),
+            ("AI Mode", self._ai_shortcut_edit),
         ]
         for label, widget in fields:
             raw = widget.text().strip()
@@ -501,6 +506,7 @@ class SettingsWindow(QDialog):
         s.hold_shortcut = self._hold_shortcut_edit.text().strip()
         s.toggle_shortcut = self._toggle_shortcut_edit.text().strip()
         s.copy_again_shortcut = self._copy_again_shortcut_edit.text().strip()
+        s.ai_shortcut = self._ai_shortcut_edit.text().strip()
         s.shortcut_start_delay_ms = self._start_delay_spin.value()
         s.output_language = self._output_lang_combo.currentData() or ""
 

@@ -44,15 +44,19 @@ class HotkeyService:
         self._hold_key: str = ""
         self._toggle_key: str = ""
         self._copy_again_key: str = ""
+        self._ai_key: str = ""
 
         self._hold_start_cb: Callable | None = None
         self._hold_end_cb: Callable | None = None
         self._toggle_cb: Callable | None = None
         self._copy_again_cb: Callable | None = None
+        self._ai_start_cb: Callable | None = None
+        self._ai_end_cb: Callable | None = None
 
         self._hold_active = False
         self._toggle_active = False
         self._toggle_stop_armed = False
+        self._ai_hold_active = False
 
         self._hooks: list = []
         self._lock = threading.Lock()
@@ -73,6 +77,12 @@ class HotkeyService:
     def on_copy_again(self, callback: Callable) -> None:
         self._copy_again_cb = callback
 
+    def on_ai_start(self, callback: Callable) -> None:
+        self._ai_start_cb = callback
+
+    def on_ai_end(self, callback: Callable) -> None:
+        self._ai_end_cb = callback
+
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
@@ -82,15 +92,18 @@ class HotkeyService:
         hold_key: str = "",
         toggle_key: str = "",
         copy_again_key: str = "",
+        ai_key: str = "",
     ) -> None:
         """Unregister all hooks then re-register with the supplied key names."""
         self.stop()
         self._hold_key = hold_key.strip().lower()
         self._toggle_key = toggle_key.strip().lower()
         self._copy_again_key = copy_again_key.strip().lower()
+        self._ai_key = ai_key.strip().lower()
         self._hold_active = False
         self._toggle_active = False
         self._toggle_stop_armed = False
+        self._ai_hold_active = False
         self._register_hooks()
 
     def stop(self) -> None:
@@ -168,6 +181,19 @@ class HotkeyService:
                     keyboard.on_press_key(
                         self._copy_again_key, self._on_copy_again_press, suppress=False
                     )
+                )
+
+        if self._ai_key:
+            if not self.is_valid_key(self._ai_key):
+                logger.warning("AI shortcut %r is invalid — hook skipped.", self._ai_key)
+            elif _is_combo(self._ai_key):
+                self._register_combo_ai_hold(self._ai_key)
+            else:
+                self._hooks.append(
+                    keyboard.on_press_key(self._ai_key, self._on_ai_press, suppress=False)
+                )
+                self._hooks.append(
+                    keyboard.on_release_key(self._ai_key, self._on_ai_release, suppress=False)
                 )
 
     def _register_combo_hold(self, hotkey: str) -> None:
@@ -254,3 +280,41 @@ class HotkeyService:
     def _on_copy_again_press(self, _event=None) -> None:
         if self._copy_again_cb:
             self._copy_again_cb()
+
+    def _register_combo_ai_hold(self, hotkey: str) -> None:
+        """Hold-to-talk for the AI mode combination key."""
+        try:
+            h = keyboard.add_hotkey(hotkey, self._on_ai_press, suppress=False)
+            self._hooks.append(h)
+        except Exception as exc:
+            logger.warning("Could not register combo AI hold %r: %s", hotkey, exc)
+            return
+
+        for component in _parse_components(hotkey):
+            def _make_release_cb():
+                def _cb(_event):
+                    if self._ai_hold_active:
+                        self._on_ai_release(_event)
+                return _cb
+            try:
+                self._hooks.append(
+                    keyboard.on_release_key(component, _make_release_cb(), suppress=False)
+                )
+            except Exception as exc:
+                logger.warning("AI release hook for %r in combo %r failed: %s", component, hotkey, exc)
+
+    def _on_ai_press(self, _event=None) -> None:
+        with self._lock:
+            if self._ai_hold_active:
+                return
+            self._ai_hold_active = True
+        if self._ai_start_cb:
+            self._ai_start_cb()
+
+    def _on_ai_release(self, _event=None) -> None:
+        with self._lock:
+            if not self._ai_hold_active:
+                return
+            self._ai_hold_active = False
+        if self._ai_end_cb:
+            self._ai_end_cb()

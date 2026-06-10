@@ -27,6 +27,23 @@ _PRESS_ENTER_RE = re.compile(
     r"[\s,.]*(press\s+(?:enter|return))[\s.]*$", re.IGNORECASE
 )
 
+# Matches generation-intent phrases at the start of a transcript.
+# When detected, the transcript is routed to generate() instead of cleanup().
+_INTENT_TRIGGER_RE = re.compile(
+    r'^(?:'
+    r'write(?:\s+me)?\s+(?:a|an|up|the)\s+'
+    r'|draft(?:\s+me)?\s+(?:a|an)\s+'
+    r'|compose(?:\s+me)?\s+(?:a|an)\s+'
+    r'|create\s+(?:a|an)\s+'
+    r'|make\s+(?:a|an)\s+'
+    r'|summarize\b'
+    r'|summarise\b'
+    r'|translate\s+(?:this\s+)?(?:to|into)\s+'
+    r'|turn\s+this\s+into\s+(?:a|an)\s+'
+    r')',
+    re.IGNORECASE,
+)
+
 # Windows MessageBeep sound IDs
 _MB_ICONASTERISK = 0x00000040   # Information / Tink  → recording started
 _MB_OK = 0x00000000              # Default beep        → success / paste done
@@ -39,6 +56,7 @@ if TYPE_CHECKING:
 class _Signals(QObject):
     state_idle = pyqtSignal()
     state_recording = pyqtSignal(bool)   # is_command_mode
+    state_ai_recording = pyqtSignal()
     state_processing = pyqtSignal()
     show_error = pyqtSignal(str)
     paste_text = pyqtSignal(str, bool)   # text, press_enter_after
@@ -60,6 +78,7 @@ class FreeFlowApp:
 
         self._is_recording = False
         self._is_command_mode = False
+        self._is_ai_mode = False
         self._last_transcript = ""
         self._pending_selection: dict | None = None   # snapshot taken before start delay
         self._pipeline_lock = threading.Lock()
@@ -85,6 +104,12 @@ class FreeFlowApp:
         self._wire_hotkeys()
         self._tray.show()
 
+        # Restore transcript history from the previous session
+        if self.settings.transcript_history:
+            self._last_transcript = self.settings.transcript_history[0]
+            self._tray.update_paste_again_visible(True, self._last_transcript)
+            self._tray.update_history(self.settings.transcript_history)
+
         global _app_ref
         _app_ref = self
 
@@ -107,16 +132,14 @@ class FreeFlowApp:
         else:
             self._begin_start_sequence(command_mode=False)
 
-    def _begin_start_sequence(self, command_mode: bool = False) -> None:
+    def _begin_start_sequence(self, command_mode: bool = False, ai_mode: bool = False) -> None:
         """Take context snapshot, apply start delay, then start recording."""
-        # Take snapshot NOW (before the delay) so selected text is still current.
-        # use_clipboard_fallback=True enables the Ctrl+C trick for apps where
-        # UIAutomation cannot read selected text directly (Notepad, browsers, etc.)
         snap = self._context.get_selection_snapshot(use_clipboard_fallback=True)
         self._pending_selection = snap
+        self._is_ai_mode = ai_mode
 
-        # Decide command mode
-        if not command_mode and self.settings.command_mode_enabled:
+        # Decide command mode (skip auto-detection when AI mode is active)
+        if not command_mode and not ai_mode and self.settings.command_mode_enabled:
             if self.settings.command_mode_style == "automatic":
                 command_mode = bool(snap.get("selected_text"))
 
@@ -142,7 +165,10 @@ class FreeFlowApp:
             self._is_command_mode = command_mode
 
         _play_sound(_MB_ICONASTERISK)   # "Tink" — recording started
-        self._signals.state_recording.emit(command_mode)
+        if self._is_ai_mode:
+            self._signals.state_ai_recording.emit()
+        else:
+            self._signals.state_recording.emit(command_mode)
 
         try:
             self._audio.start_recording()
@@ -173,15 +199,17 @@ class FreeFlowApp:
 
         snap = self._pending_selection or {}
         self._pending_selection = None
+        is_ai_mode = self._is_ai_mode
+        self._is_ai_mode = False
 
         loop = asyncio.new_event_loop()
         try:
-            loop.run_until_complete(self._pipeline_async(wav, snap))
+            loop.run_until_complete(self._pipeline_async(wav, snap, is_ai_mode))
         finally:
             loop.close()
 
-    async def _pipeline_async(self, wav: bytes, snap: dict) -> None:
-        """Full async pipeline: transcription + context inference → cleanup → paste."""
+    async def _pipeline_async(self, wav: bytes, snap: dict, is_ai_mode: bool = False) -> None:
+        """Full async pipeline: transcription + context inference → cleanup/generate → paste."""
         # Friendly early error if no API key configured
         if not self.settings.api_key:
             _play_sound(_MB_ICONHAND)
@@ -258,11 +286,23 @@ class FreeFlowApp:
             self._signals.state_idle.emit()
             return
 
-        use_command_mode = self._is_command_mode and bool(selected_text)
+        # Keyword detection: if not already in AI mode, check for intent trigger phrases
+        if not is_ai_mode and _INTENT_TRIGGER_RE.match(transcript):
+            is_ai_mode = True
+
+        use_command_mode = self._is_command_mode and bool(selected_text) and not is_ai_mode
         vocabulary = _parse_vocabulary(self.settings.custom_vocabulary)
 
         try:
-            if use_command_mode:
+            if is_ai_mode:
+                cleaned = await client.generate(
+                    transcript=transcript,
+                    context=context_str,
+                    vocabulary=vocabulary,
+                    output_language=self.settings.output_language,
+                )
+                press_enter = False
+            elif use_command_mode:
                 cleaned = await client.command_transform(
                     selected_text=selected_text,
                     voice_command=transcript,
@@ -302,11 +342,36 @@ class FreeFlowApp:
 
     def paste_again(self) -> None:
         if self._last_transcript:
-            threading.Thread(
-                target=self._paste.inject_text,
-                args=(self._last_transcript,),
-                daemon=True,
-            ).start()
+            self.paste_history_item(self._last_transcript)
+
+    def paste_history_item(self, text: str) -> None:
+        """Paste a specific transcript from history into the focused app."""
+        if not text:
+            return
+        def _do():
+            # Give the tray menu time to close and focus to return to the target app
+            time.sleep(0.15)
+            try:
+                self._paste.inject_text(
+                    text, restore_clipboard=self.settings.preserve_clipboard
+                )
+            except Exception as exc:
+                logger.error("Paste failed: %s", exc)
+                self._signals.show_error.emit(f"Paste failed. ({exc})")
+        threading.Thread(target=_do, daemon=True).start()
+
+    def _push_history(self, text: str) -> None:
+        """Insert *text* at the front of transcript history (deduped, capped)."""
+        hist = self.settings.transcript_history
+        if text in hist:
+            hist.remove(text)
+        hist.insert(0, text)
+        limit = max(1, self.settings.transcript_history_limit)
+        del hist[limit:]
+        try:
+            self.settings.save()
+        except Exception as exc:
+            logger.warning("Could not persist transcript history: %s", exc)
 
     def open_settings(self) -> None:
         if self._settings_win:
@@ -375,6 +440,13 @@ class FreeFlowApp:
             if self._overlay:
                 self._overlay.show_recording(command_mode=cmd_mode)
 
+        def on_ai_recording():
+            if self._tray:
+                self._tray.set_state_recording(False)
+                self._tray.update_dictate_label(True)
+            if self._overlay:
+                self._overlay.show_ai_recording()
+
         def on_processing():
             if self._tray:
                 self._tray.set_state_processing()
@@ -389,18 +461,30 @@ class FreeFlowApp:
 
         def on_paste(text: str, press_enter: bool):
             def _do():
-                self._paste.inject_text(text)
-                if press_enter:
-                    time.sleep(0.08)
-                    self._paste.press_enter()
+                try:
+                    self._paste.inject_text(
+                        text, restore_clipboard=self.settings.preserve_clipboard
+                    )
+                    if press_enter:
+                        time.sleep(0.08)
+                        self._paste.press_enter()
+                except Exception as exc:
+                    logger.error("Paste failed: %s", exc)
+                    self._signals.show_error.emit(
+                        f"Paste failed — use the tray icon to paste again. ({exc})"
+                    )
             threading.Thread(target=_do, daemon=True).start()
 
         def on_transcript(text: str):
+            if text:
+                self._push_history(text)
             if self._tray:
                 self._tray.update_paste_again_visible(bool(text), text)
+                self._tray.update_history(self.settings.transcript_history)
 
         self._signals.state_idle.connect(on_idle)
         self._signals.state_recording.connect(on_recording)
+        self._signals.state_ai_recording.connect(on_ai_recording)
         self._signals.state_processing.connect(on_processing)
         self._signals.show_error.connect(on_error)
         self._signals.paste_text.connect(on_paste)
@@ -412,14 +496,17 @@ class FreeFlowApp:
         self._hotkey.on_hold_end(self._on_hold_end)
         self._hotkey.on_toggle(self._on_toggle)
         self._hotkey.on_copy_again(self.paste_again)
+        self._hotkey.on_ai_start(self._on_ai_hold_start)
+        self._hotkey.on_ai_end(self._on_ai_hold_end)
         self._hotkey.reload(
             hold_key=self.settings.hold_shortcut,
             toggle_key=self.settings.toggle_shortcut,
             copy_again_key=self.settings.copy_again_shortcut,
+            ai_key=self.settings.ai_shortcut,
         )
 
     def _on_hold_start(self) -> None:
-        self._begin_start_sequence(command_mode=False)
+        self._begin_start_sequence(command_mode=False, ai_mode=False)
 
     def _on_hold_end(self) -> None:
         self._stop_recording()
@@ -428,7 +515,13 @@ class FreeFlowApp:
         if self._is_recording:
             self._stop_recording()
         else:
-            self._begin_start_sequence(command_mode=False)
+            self._begin_start_sequence(command_mode=False, ai_mode=False)
+
+    def _on_ai_hold_start(self) -> None:
+        self._begin_start_sequence(command_mode=False, ai_mode=True)
+
+    def _on_ai_hold_end(self) -> None:
+        self._stop_recording()
 
     def _make_groq_client(self) -> GroqClient:
         s = self.settings

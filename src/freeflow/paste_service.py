@@ -64,23 +64,34 @@ def _make_key_input(vk: int, flags: int = 0) -> _INPUT:
     return inp
 
 
+# Modifier keys that must be physically released before sending Ctrl+V —
+# a still-held Shift/Ctrl from the hotkey turns the paste into Ctrl+Shift+V etc.
+_MODIFIER_VKS = (0x10, 0x11, 0x12, 0x5B, 0x5C)  # Shift, Ctrl, Alt, LWin, RWin
+
+
 class PasteService:
     """Writes text to the clipboard then simulates Ctrl+V via SendInput.
 
     Algorithm (mirrors the original Swift PasteManager):
       1. Save current clipboard snapshot
-      2. Write text to clipboard
-      3. SendInput: Ctrl down, V down, V up, Ctrl up
-      4. Sleep 50 ms so the target app can process the paste
-      5. Restore previous clipboard content
+      2. Write text to clipboard (with retries — clipboard managers lock it briefly)
+      3. Verify the clipboard actually holds our text
+      4. Wait for hotkey modifiers to be physically released
+      5. SendInput: Ctrl down, V down, V up, Ctrl up
+      6. Wait long enough for the target app to read the clipboard
+      7. Restore previous clipboard content (only if restore_clipboard)
     """
 
-    def inject_text(self, text: str) -> None:
-        snapshot = self._clipboard_snapshot()
+    def inject_text(self, text: str, restore_clipboard: bool = True) -> None:
+        snapshot = self._clipboard_snapshot() if restore_clipboard else None
         try:
             self._write_clipboard(text)
+            self._verify_clipboard(text)
+            self._wait_modifiers_released()
             self._send_ctrl_v()
-            time.sleep(0.05)
+            # Slow apps (Electron, busy windows) read the clipboard well after
+            # the keystroke lands — restoring too early pastes the OLD content.
+            time.sleep(0.40)
         finally:
             if snapshot is not None:
                 try:
@@ -106,25 +117,56 @@ class PasteService:
             logger.warning("Could not snapshot clipboard: %s", exc)
             return None
 
+    def _set_clipboard_text(self, text: str) -> None:
+        """Open → empty → set → close, with retries.
+
+        OpenClipboard fails with access-denied when another process (clipboard
+        history, cloud clipboard sync) holds the clipboard — retry briefly
+        instead of dropping the paste.
+        """
+        last_exc: Exception | None = None
+        for _ in range(8):
+            try:
+                win32clipboard.OpenClipboard()
+                try:
+                    win32clipboard.EmptyClipboard()
+                    win32clipboard.SetClipboardData(win32clipboard.CF_UNICODETEXT, text)
+                finally:
+                    win32clipboard.CloseClipboard()
+                return
+            except Exception as exc:
+                last_exc = exc
+                time.sleep(0.04)
+        raise RuntimeError(f"Clipboard is locked by another app: {last_exc}")
+
     def _write_clipboard(self, text: str) -> None:
-        win32clipboard.OpenClipboard()
-        try:
-            win32clipboard.EmptyClipboard()
-            win32clipboard.SetClipboardData(win32clipboard.CF_UNICODETEXT, text)
-        finally:
-            win32clipboard.CloseClipboard()
+        self._set_clipboard_text(text)
 
     def _restore_clipboard(self, data: str) -> None:
-        win32clipboard.OpenClipboard()
-        try:
-            win32clipboard.EmptyClipboard()
-            win32clipboard.SetClipboardData(win32clipboard.CF_UNICODETEXT, data)
-        finally:
-            win32clipboard.CloseClipboard()
+        self._set_clipboard_text(data)
+
+    def _verify_clipboard(self, expected: str) -> None:
+        """Read the clipboard back; rewrite once if something replaced it."""
+        for attempt in range(2):
+            if self._clipboard_snapshot() == expected:
+                return
+            logger.warning("Clipboard content was replaced before paste (attempt %d)", attempt + 1)
+            self._set_clipboard_text(expected)
+        # Proceed regardless — a final mismatch is logged above.
 
     # ------------------------------------------------------------------
     # SendInput
     # ------------------------------------------------------------------
+
+    def _wait_modifiers_released(self, timeout: float = 1.0) -> None:
+        """Block until no modifier key is physically held (max *timeout* s)."""
+        user32 = ctypes.windll.user32
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if not any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in _MODIFIER_VKS):
+                return
+            time.sleep(0.02)
+        logger.warning("Modifier keys still held after %.1fs — pasting anyway", timeout)
 
     def press_enter(self) -> None:
         """Send a Return keypress — used by the 'press enter' voice command."""

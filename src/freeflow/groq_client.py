@@ -111,6 +111,31 @@ Behavior:
 - Do not treat VOICE_COMMAND as dictation to clean up and paste directly.\
 """
 
+INTENT_SYSTEM_PROMPT = """\
+You are a voice-driven content generation assistant.
+
+The user dictated a spoken instruction followed by content material. Your job is to execute the instruction using only the content the user actually spoke — do not invent facts, names, or details that were not in the dictation.
+
+Hard contract:
+- Return only the final generated text. No preamble, no labels, no meta-commentary.
+- Use the full content the user provided — do not truncate or omit what they said.
+- Do not add content that was not spoken.
+- Begin your response with the very first word of the generated text. Nothing before it.
+
+Formatting rules:
+- Email: salutation on the first line, blank line, body paragraphs, closing paragraph if a closing was spoken. If no greeting was spoken, do not add one.
+- Bullet or numbered list: format as a proper list.
+- Summary: tight prose, no padding.
+- Message, reply, or other: natural tone matching the intent and content.
+- Match the format and length implied by the instruction.
+
+Instruction parsing:
+- The first sentence or phrase that describes what to produce is the instruction.
+- Everything the user said after that is your source material.
+- If the spoken content has near-verbatim repetition or filler, clean it; do not reproduce it.
+- If the transcript is only an instruction with no material to work from, return exactly: EMPTY\
+"""
+
 # ---------------------------------------------------------------------------
 # Context prompt — copied verbatim from AppContextService.swift
 # ---------------------------------------------------------------------------
@@ -248,6 +273,34 @@ class GroqClient:
             f'VOICE_COMMAND: "{voice_command}"\n\nSELECTED_TEXT: "{selected_text}"'
         )
         return (await self._chat(sys_prompt, user_message)).strip()
+
+    # ------------------------------------------------------------------
+    # AI Intent Mode — generate content from a spoken instruction + material
+    # ------------------------------------------------------------------
+
+    async def generate(
+        self,
+        transcript: str,
+        context: str = "",
+        vocabulary: List[str] | None = None,
+        output_language: str = "",
+    ) -> str:
+        """Execute a voice intent: treat the transcript as instruction + content."""
+        sys_prompt = _build_system_prompt(
+            base_prompt=INTENT_SYSTEM_PROMPT,
+            vocabulary=vocabulary or [],
+            output_language=output_language,
+        )
+        user_message = (
+            f'Execute the spoken instruction using the dictated content as your only '
+            f'source material. Return only the generated text.\n\n'
+            f'CONTEXT: "{context}"\n\nTRANSCRIPT: "{transcript}"'
+        )
+        result = await self._chat(sys_prompt, user_message)
+        cleaned = _sanitize_cleanup(result)
+        if cleaned == "EMPTY" or not cleaned:
+            raise EmptyTranscriptError("No content to generate from")
+        return cleaned
 
     # ------------------------------------------------------------------
     # Context inference (screenshot + metadata → 2-sentence activity summary)

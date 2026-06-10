@@ -59,6 +59,13 @@ class RecordingOverlay(QWidget):
         self.show()
         self._timer.start()
 
+    def show_ai_recording(self) -> None:
+        self._state = "ai_recording"
+        self._pulse = 0.0
+        self._reposition()
+        self.show()
+        self._timer.start()
+
     def show_processing(self) -> None:
         self._state = "processing"
         self._spinner_angle = 0.0
@@ -85,8 +92,7 @@ class RecordingOverlay(QWidget):
         self.move(x, y)
 
     def _tick(self) -> None:
-        if self._state == "recording":
-            # ~2s full cycle (matches the CSS 1.6s approximately at 30 fps)
+        if self._state in ("recording", "ai_recording"):
             self._pulse = (self._pulse + 0.10) % (2 * math.pi)
         elif self._state == "processing":
             self._spinner_angle = (self._spinner_angle + 8) % 360
@@ -122,7 +128,7 @@ class RecordingOverlay(QWidget):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRoundedRect(0, 0, w - 1, h - 1, r, r)
 
-        if self._state == "recording":
+        if self._state in ("recording", "ai_recording"):
             self._draw_recording(painter, w, h)
         elif self._state == "processing":
             self._draw_processing(painter, w, h)
@@ -130,11 +136,18 @@ class RecordingOverlay(QWidget):
         painter.end()
 
     def _draw_recording(self, painter: QPainter, w: int, h: int) -> None:
+        is_ai = self._state == "ai_recording"
         bar_w, gap_b = 3, 3
         n = len(_BAR_HEIGHTS)
         bars_w = n * bar_w + (n - 1) * gap_b   # 4×3 + 3×3 = 21 px
 
-        label = "Edit Mode" if self._is_command_mode else "Recording…"
+        if is_ai:
+            label = "AI Mode…"
+        elif self._is_command_mode:
+            label = "Edit Mode"
+        else:
+            label = "Recording…"
+
         font = QFont("Segoe UI", 9, QFont.Weight.Medium)
         painter.setFont(font)
         fm = painter.fontMetrics()
@@ -151,13 +164,18 @@ class RecordingOverlay(QWidget):
             by = cy - bh // 2
             bx = x0 + i * (bar_w + gap_b)
             bar_grad = QLinearGradient(0, by, 0, by + bh)
-            bar_grad.setColorAt(0, QColor(194, 164, 224, 230))
-            bar_grad.setColorAt(1, QColor(168, 178, 239, 230))
+            if is_ai:
+                bar_grad.setColorAt(0, QColor(137, 199, 212, 230))  # mint
+                bar_grad.setColorAt(1, QColor(133, 184, 223, 230))  # sky
+            else:
+                bar_grad.setColorAt(0, QColor(194, 164, 224, 230))  # lavender
+                bar_grad.setColorAt(1, QColor(168, 178, 239, 230))  # periwinkle
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QBrush(bar_grad))
             painter.drawRoundedRect(bx, by, bar_w, bh, 1, 1)
 
-        painter.setPen(QPen(QColor(255, 255, 255, 220)))
+        text_color = QColor(200, 240, 245, 220) if is_ai else QColor(255, 255, 255, 220)
+        painter.setPen(QPen(text_color))
         painter.drawText(x0 + bars_w + content_gap, text_y, label)
 
     def _draw_processing(self, painter: QPainter, w: int, h: int) -> None:

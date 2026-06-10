@@ -97,6 +97,10 @@ class SystemTrayIcon(QSystemTrayIcon):
         self._paste_again_action.triggered.connect(self._on_paste_again)
         self._paste_again_action.setVisible(False)
 
+        # Recent transcripts (history) — hidden until there is at least one entry
+        self._history_menu = m.addMenu("Recent Transcripts")
+        self._history_menu.menuAction().setVisible(False)
+
         m.addSeparator()
 
         # Settings
@@ -125,15 +129,30 @@ class SystemTrayIcon(QSystemTrayIcon):
         else:
             self._paste_again_action.setText("Paste Again")
 
+    def update_history(self, items: list[str]) -> None:
+        """Rebuild the Recent Transcripts submenu (most recent first)."""
+        self._history_menu.clear()
+        self._history_menu.menuAction().setVisible(bool(items))
+        for text in items:
+            label = text.replace("\n", " ")
+            label = label[:48] + "…" if len(label) > 48 else label
+            action = self._history_menu.addAction(label)
+            action.triggered.connect(
+                lambda _=False, t=text: self._app.paste_history_item(t)
+            )
+
     # ------------------------------------------------------------------
     # Slots
     # ------------------------------------------------------------------
 
     def _on_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
-            # Left-click: open menu (some platforms do this automatically;
-            # Windows sometimes needs a nudge)
-            self._menu.popup(self._menu.pos() if not self._menu.pos().isNull() else self.geometry().topLeft())
+            # Left-click: paste the last transcript directly (one-click recovery).
+            # Falls back to opening the menu when there is nothing to paste.
+            if self._paste_again_action.isVisible():
+                self._app.paste_again()
+            else:
+                self._menu.popup(self._menu.pos() if not self._menu.pos().isNull() else self.geometry().topLeft())
 
     def _on_toggle_recording(self) -> None:
         self._app.toggle_recording()
