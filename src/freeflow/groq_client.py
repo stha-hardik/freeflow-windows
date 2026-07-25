@@ -176,7 +176,7 @@ class GroqClient:
         self,
         api_key: str,
         transcription_model: str = "whisper-large-v3",
-        llm_model: str = "meta-llama/llama-4-scout-17b-16e-instruct",
+        llm_model: str = "llama-3.3-70b-versatile",
         base_url: str = "https://api.groq.com/openai/v1",
         transcription_api_url: str = "",
         transcription_api_key: str = "",
@@ -184,7 +184,7 @@ class GroqClient:
     ) -> None:
         self.api_key = api_key
         self.transcription_model = transcription_model or "whisper-large-v3"
-        self.llm_model = llm_model or "meta-llama/llama-4-scout-17b-16e-instruct"
+        self.llm_model = llm_model or "llama-3.3-70b-versatile"
         self.base_url = base_url.rstrip("/")
         self.transcription_base_url = (transcription_api_url or base_url).rstrip("/")
         self.transcription_api_key = transcription_api_key or api_key
@@ -325,7 +325,7 @@ class GroqClient:
 
         The summary is used as 'context' in the cleanup/command-transform prompt.
         """
-        model = (context_model or self.llm_model).strip() or "meta-llama/llama-4-scout-17b-16e-instruct"
+        model = (context_model or self.llm_model).strip() or "llama-3.3-70b-versatile"
         sys_prompt = (context_prompt.strip() or DEFAULT_CONTEXT_PROMPT)
 
         metadata = "\n".join(filter(None, [

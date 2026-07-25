@@ -26,9 +26,9 @@ class Settings:
 
     # Models
     transcription_model: str = "whisper-large-v3"
-    post_processing_model: str = "meta-llama/llama-4-scout-17b-16e-instruct"
-    post_processing_fallback_model: str = "meta-llama/llama-4-scout-17b-16e-instruct"
-    context_model: str = "meta-llama/llama-4-scout-17b-16e-instruct"
+    post_processing_model: str = "llama-3.3-70b-versatile"
+    post_processing_fallback_model: str = "llama-3.3-70b-versatile"
+    context_model: str = "llama-3.3-70b-versatile"
     realtime_streaming_model: str = ""
 
     # Shortcuts (keyboard library key names)
