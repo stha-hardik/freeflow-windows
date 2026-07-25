@@ -36,6 +36,25 @@ if TYPE_CHECKING:
 _ACCENT = "#007AFF"
 _ASSETS_DIR = Path(__file__).parent / "assets"
 
+# Known Groq model IDs, for the editable model dropdowns in Settings > Models.
+# These are suggestions, not a hard whitelist — the fields stay editable so any
+# model id (including on other OpenAI-compatible providers) can be typed in.
+_TRANSCRIPTION_MODELS = [
+    "whisper-large-v3",
+    "whisper-large-v3-turbo",
+]
+_LLM_MODELS = [
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "openai/gpt-oss-safeguard-20b",
+    "qwen/qwen3.6-27b",
+    "groq/compound",
+    "groq/compound-mini",
+    "allam-2-7b",
+]
+
 # Aurora brand palette (lavender → periwinkle → sky)
 _AURORA_BTN      = "qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #8B6EB8,stop:0.55 #7487C8,stop:1 #5E8DB5)"
 _AURORA_BTN_HOVER= "qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #7a5faa,stop:0.55 #6578b8,stop:1 #4d7ea6)"
@@ -301,6 +320,21 @@ class SettingsWindow(QDialog):
     # Models page
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _set_combo_value(combo: QComboBox, value: str) -> None:
+        """Select value in a pick-only combo, inserting it first if unknown."""
+        if value and combo.findText(value) < 0:
+            combo.insertItem(0, value)
+        combo.setCurrentText(value)
+
+    def _make_model_combo(self, models: list[str]) -> QComboBox:
+        """Pick-only dropdown of known model ids."""
+        combo = QComboBox()
+        combo.setEditable(False)
+        combo.addItems(models)
+        combo.installEventFilter(self._wheel_guard)
+        return combo
+
     def _build_models_page(self) -> QWidget:
         inner = QWidget()
         layout = QVBoxLayout(inner)
@@ -325,13 +359,13 @@ class SettingsWindow(QDialog):
         model_grp = QGroupBox("Models")
         model_form = QFormLayout(model_grp)
         model_form.setSpacing(10)
-        self._transcription_model_edit = QLineEdit()
+        self._transcription_model_edit = self._make_model_combo(_TRANSCRIPTION_MODELS)
         model_form.addRow("Transcription Model", self._transcription_model_edit)
-        self._pp_model_edit = QLineEdit()
+        self._pp_model_edit = self._make_model_combo(_LLM_MODELS)
         model_form.addRow("Post-Processing Model", self._pp_model_edit)
-        self._pp_fallback_model_edit = QLineEdit()
+        self._pp_fallback_model_edit = self._make_model_combo(_LLM_MODELS)
         model_form.addRow("Post-Processing Fallback", self._pp_fallback_model_edit)
-        self._context_model_edit = QLineEdit()
+        self._context_model_edit = self._make_model_combo(_LLM_MODELS)
         model_form.addRow("Context Model", self._context_model_edit)
         layout.addWidget(model_grp)
 
@@ -450,10 +484,10 @@ class SettingsWindow(QDialog):
         self._base_url_edit.setText(s.api_base_url)
         self._transcription_url_edit.setText(s.transcription_api_url)
         self._transcription_key_edit.setText(s.transcription_api_key)
-        self._transcription_model_edit.setText(s.transcription_model)
-        self._pp_model_edit.setText(s.post_processing_model)
-        self._pp_fallback_model_edit.setText(s.post_processing_fallback_model)
-        self._context_model_edit.setText(s.context_model)
+        self._set_combo_value(self._transcription_model_edit, s.transcription_model)
+        self._set_combo_value(self._pp_model_edit, s.post_processing_model)
+        self._set_combo_value(self._pp_fallback_model_edit, s.post_processing_fallback_model)
+        self._set_combo_value(self._context_model_edit, s.context_model)
         self._transcription_timeout_spin.setValue(s.transcription_timeout)
         self._pp_timeout_spin.setValue(s.post_processing_timeout)
         self._context_timeout_spin.setValue(s.context_timeout)
@@ -522,10 +556,10 @@ class SettingsWindow(QDialog):
         s.api_base_url = self._base_url_edit.text().strip() or "https://api.groq.com/openai/v1"
         s.transcription_api_url = self._transcription_url_edit.text().strip()
         s.transcription_api_key = self._transcription_key_edit.text().strip()
-        s.transcription_model = self._transcription_model_edit.text().strip()
-        s.post_processing_model = self._pp_model_edit.text().strip()
-        s.post_processing_fallback_model = self._pp_fallback_model_edit.text().strip()
-        s.context_model = self._context_model_edit.text().strip()
+        s.transcription_model = self._transcription_model_edit.currentText().strip()
+        s.post_processing_model = self._pp_model_edit.currentText().strip()
+        s.post_processing_fallback_model = self._pp_fallback_model_edit.currentText().strip()
+        s.context_model = self._context_model_edit.currentText().strip()
         s.transcription_timeout = self._transcription_timeout_spin.value()
         s.post_processing_timeout = self._pp_timeout_spin.value()
         s.context_timeout = self._context_timeout_spin.value()
